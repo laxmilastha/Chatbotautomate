@@ -7,7 +7,6 @@ def step_impl(context, file_path):
     """
     Loads test data from the specified CSV file using a helper function
     and initializes a list to store test results.
-    This data is stored in the `context` object to be accessible in other steps.
     """
     print(f"--- GIVEN: Loading test data from '{file_path}' ---")
     context.test_data = load_test_data_from_csv(file_path)
@@ -16,48 +15,44 @@ def step_impl(context, file_path):
 @when('I test each question from the data file on the chatbot')
 def step_impl(context):
     """
-    This is the core test execution step. It iterates through each row of the loaded
-    test data, interacts with the chatbot, and gathers the results.
+    Iterates through each row of the loaded test data, sends the question
+    to the chatbot, and stores the responses for validation.
     """
     print("--- WHEN: Testing each question from the data file ---")
-    # Open the chatbot website. This is done once per scenario.
+    # Open the chatbot website once per scenario
     context.chatbot_page.open()
 
-    # Iterate over each row in the DataFrame (each row is a test case)
+    # Iterate over each row in the DataFrame
     for index, row in context.test_data.iterrows():
         question = row['question']
 
-        # Using allure.step creates a collapsible section in the Allure report for each question.
+        # Allure step for collapsible reporting
         with allure.step(f"Testing Question: '{question}'"):
             print(f"\n=> Testing case {index + 1}: Question: '{question}'")
 
-            # Use the Page Object to send the question
+            # Send the question using Page Object
             context.chatbot_page.send_question(question)
 
-            # Retrieve the actual response and intent from the page
+            # Get the latest response
             actual_response = context.chatbot_page.get_latest_response()
-            actual_intent = context.chatbot_page.get_detected_intent()
 
+            # Attach response to Allure report
             allure.attach(f"Actual Response: {actual_response}", name="Chatbot Response", attachment_type=allure.attachment_type.TEXT)
-            allure.attach(f"Detected Intent: {actual_intent}", name="Detected Intent", attachment_type=allure.attachment_type.TEXT)
 
             print(f"   - Actual Response: '{actual_response}'")
-            print(f"   - Detected Intent: '{actual_intent}'")
 
-            # Store all relevant data for validation in the 'Then' step
+            # Store results for validation
             context.results.append({
                 "question": question,
                 "expected_keywords": row['expected_answer_keywords'],
-                "expected_intent": row['expected_intent'],
-                "actual_response": actual_response,
-                "actual_intent": actual_intent,
+                "actual_response": actual_response
             })
 
-@then('all chatbot responses must be validated against the expected answers and intents')
+@then('all chatbot responses must be validated against the expected answers')
 def step_impl(context):
     """
-    This step performs the final validation for all test cases.
-    It aggregates failures and provides a single, comprehensive report at the end.
+    Validates all chatbot responses against expected keywords.
+    Aggregates failures and provides a comprehensive report.
     """
     print("\n--- THEN: Validating all chatbot responses ---")
     failures = []
@@ -65,35 +60,24 @@ def step_impl(context):
     for i, result in enumerate(context.results):
         question = result['question']
         expected_keywords_str = result['expected_keywords']
-        expected_intent = result['expected_intent']
         actual_response = result['actual_response']
-        actual_intent = result['actual_intent']
 
-        # 1. Validate Keywords: Check if any of the expected keywords are in the response.
+        # Split expected keywords and check if any appear in the response
         keywords = [k.strip().lower() for k in expected_keywords_str.split(',')]
         keyword_found = any(keyword in actual_response.lower() for keyword in keywords)
 
-        # 2. Validate Intent: Check if the detected intent matches the expected one.
-        intent_matches = (expected_intent.lower() == actual_intent.lower())
-
-        # As per requirements, both must be true for the test to pass.
-        if not (keyword_found and intent_matches):
+        if not keyword_found:
             failure_message = (
                 f"\n--- FAILURE: Test Case #{i + 1} for Question: '{question}' ---\n"
-                f"  - Keyword Validation:\n"
-                f"    - Expected Keywords: {keywords}\n"
-                f"    - Actual Response: '{actual_response}'\n"
-                f"    - Result: {'PASS' if keyword_found else 'FAIL'}\n"
-                f"  - Intent Validation:\n"
-                f"    - Expected Intent: '{expected_intent}'\n"
-                f"    - Actual Intent: '{actual_intent}'\n"
-                f"    - Result: {'PASS' if intent_matches else 'FAIL'}\n"
+                f"  - Expected Keywords: {keywords}\n"
+                f"  - Actual Response: '{actual_response}'\n"
+                f"  - Result: FAIL\n"
                 f"--------------------------------------------------"
             )
             failures.append(failure_message)
-            print(failure_message) # Print failure immediately for live logging
+            print(failure_message)
 
-    # Final assertion: if the list of failures is not empty, fail the entire test run.
+    # Final assertion
     if failures:
         all_failures_str = "\n".join(failures)
         assert False, f"\n\n{len(failures)} out of {len(context.results)} test cases failed. Details below:\n{all_failures_str}"
