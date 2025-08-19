@@ -1,0 +1,5 @@
+question,expected_answer_keywords,expected_intent
+"What is Fonepay?","digital payment,network",Greeting
+"How to register?","sign up,download",Registration
+"I forgot my password","reset,forgot",PasswordReset
+"What are the charges?","charges,free",Charges
